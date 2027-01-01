@@ -11,8 +11,12 @@ export const authenticateUser = async (req, res, next) => {
     // jwt.verify already checks expiry -- no manual check needed
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
-    const user = await User.findById(decoded.id);
+    const user = await User.findById(decoded.id).select('+tokenVersion');
     if (!user) throw new Error('User not found');
+    // A password reset raises the version; a token or user without one counts as 0
+    if ((decoded.tokenVersion ?? 0) !== (user.tokenVersion ?? 0)) {
+      throw new Error('Token issued before the last password change');
+    }
 
     req.token = token;
     req.user = user;

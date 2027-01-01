@@ -1,5 +1,14 @@
 # Changelog
 
+## [2.1.2] - 2027-01-01
+
+- Limit each OTP to 5 wrong tries across `/auth/verify-otp` and `/auth/reset-password`; after that a new OTP is needed
+- The OTP is now 8 letters and digits (no 0, O, 1, I or L) instead of 6 digits, so asking for new codes does not make guessing practical; case and surrounding spaces are ignored
+- A password reset now rejects the login tokens issued before it (each user has a token version that goes into the token; tokens already issued stay valid until that user changes the password)
+- Add the optional `TRUST_PROXY` setting (number of reverse proxies, off by default) so the rate limit counts each client behind a proxy
+- CI: pin actions to full commit SHAs
+- Replace the leftover Create React App text in `client/README.md` with the Vite client's scripts
+
 ## [2.1.1] - 2026-10-24
 
 - Client: bump `follow-redirects` to 1.16.1 (GHSA-8r9p-f939-6h3c, GHSA-q3jh-wrc6-jgq8) and dev-only `zod` to 4.6.7 (GHSA-mrhx-c7xc-m3w5)

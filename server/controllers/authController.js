@@ -11,6 +11,26 @@ import logger, { sanitizeLog } from '../utils/logger.js';
 // (e.g. { email: { $gt: "" } } which would otherwise bypass findOne)
 const toSafeString = (value) => (value === undefined || value === null ? '' : String(value));
 
+const MAX_OTP_ATTEMPTS = 5;
+const OTP_LENGTH = 8;
+// No 0/O or 1/I/L, which are easy to misread
+const OTP_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+
+const generateOtp = () => Array.from({ length: OTP_LENGTH }, () => OTP_ALPHABET[crypto.randomInt(OTP_ALPHABET.length)]).join('');
+
+// Each check claims an attempt before comparing, so parallel guesses cannot pass the limit.
+// A correct code gives its attempt back.
+const checkOtp = async (email, otp) => {
+  const record = await Otp.findOneAndUpdate({ email, attempts: { $not: { $gte: MAX_OTP_ATTEMPTS } } }, { $inc: { attempts: 1 } });
+  if (!record) {
+    const exhausted = await Otp.findOne({ email });
+    return { error: exhausted ? 'Too many incorrect attempts, request a new OTP' : 'OTP not generated' };
+  }
+  if (record.otp !== otp.trim().toUpperCase()) return { error: 'Incorrect OTP' };
+  await Otp.updateOne({ _id: record._id }, { $inc: { attempts: -1 } });
+  return { record };
+};
+
 export const postSignup = async (req, res) => {
   try {
     const name = toSafeString(req.body.name).trim();
@@ -50,14 +70,15 @@ export const getLogin = async (req, res) => {
       return res.status(400).json({ status: false, errors: ['Email and Password required'] });
     }
 
-    const user = await User.findOne({ email });
+    // Read with the hash, so a reset that saves during this login still outdates the token
+    const user = await User.findOne({ email }).select('+tokenVersion');
     if (!user) return res.status(401).json({ status: false, errors: ['User Not Found'] });
 
     const passwordMatch = await bcrypt.compare(password, user.password);
     if (!passwordMatch) return res.status(401).json({ status: false, errors: ['Incorrect Password'] });
 
     const token = jwt.sign(
-      { id: user._id, name: user.name, email: user.email },
+      { id: user._id, name: user.name, email: user.email, tokenVersion: user.tokenVersion ?? 0 },
       process.env.JWT_SECRET,
       { expiresIn: '7d' },
     );
@@ -81,7 +102,7 @@ export const postVerifyEmail = async (req, res) => {
     // Remove any existing OTP for this email
     await Otp.deleteMany({ email });
 
-    const otp = String(crypto.randomInt(100000, 999999));
+    const otp = generateOtp();
     await new Otp({ email, otp }).save();
     logger.info(`OTP generated for ${sanitizeLog(email)}`);
 
@@ -117,9 +138,8 @@ export const postVerifyOTP = async (req, res) => {
     const user = await User.findOne({ email });
     if (!user) return res.status(401).json({ status: false, errors: ['User Not Found'] });
 
-    const existingOtp = await Otp.findOne({ email });
-    if (!existingOtp) return res.status(401).json({ status: false, errors: ['OTP not generated'] });
-    if (existingOtp.otp !== otp) return res.status(401).json({ status: false, errors: ['Incorrect OTP'] });
+    const { record: existingOtp, error: otpError } = await checkOtp(email, otp);
+    if (otpError) return res.status(401).json({ status: false, errors: [otpError] });
 
     // Check OTP expiry (10 minutes)
     const otpAge = Date.now() - new Date(existingOtp.createdAt).getTime();
@@ -143,9 +163,8 @@ export const postResetPassword = async (req, res) => {
     const user = await User.findOne({ email });
     if (!user) return res.status(401).json({ status: false, errors: ['User Not Found'] });
 
-    const existing = await Otp.findOne({ email });
-    if (!existing) return res.status(401).json({ status: false, errors: ['OTP not generated'] });
-    if (existing.otp !== otp) return res.status(401).json({ status: false, errors: ['Incorrect OTP'] });
+    const { record: existing, error: otpError } = await checkOtp(email, otp);
+    if (otpError) return res.status(401).json({ status: false, errors: [otpError] });
 
     if (newPassword.length < 6 || !/[a-z]/.test(newPassword) || !/[A-Z]/.test(newPassword) || !/\d/.test(newPassword)) {
       return res.status(401).json({
@@ -157,8 +176,9 @@ export const postResetPassword = async (req, res) => {
     const otpAge = Date.now() - new Date(existing.createdAt).getTime();
     if (otpAge > 10 * 60 * 1000) return res.status(401).json({ status: false, errors: ['OTP expired'] });
 
-    user.password = await bcrypt.hash(newPassword, Number(process.env.JWT_SALT_ROUNDS));
-    await user.save();
+    const password = await bcrypt.hash(newPassword, Number(process.env.JWT_SALT_ROUNDS));
+    // Every password change must raise tokenVersion
+    await User.updateOne({ _id: user._id }, { $set: { password }, $inc: { tokenVersion: 1 } });
     await Otp.findByIdAndDelete(existing._id);
 
     logger.info(`Password reset for ${sanitizeLog(email)}`);

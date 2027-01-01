@@ -14,8 +14,8 @@ A full-stack web application template using the MERN stack with JWT authenticati
 
 ## Features
 
-- JWT authentication with 7-day token expiry
-- OTP-based email verification and password reset
+- JWT authentication with 7-day token expiry; a password reset rejects older tokens
+- OTP-based email verification and password reset (each code is 8 letters and digits in either case, lasts 10 minutes and allows 5 wrong tries)
 - Rate limiting on every endpoint that touches the database (100 requests per IP per 5 minutes)
 - MVC architecture (models, controllers, routes)
 - Protected routes on both frontend and backend
@@ -156,7 +156,7 @@ See `server/.env.example` for all required variables:
 - `EMAIL_ID` / `EMAIL_PASSWORD` -- Email credentials for OTP
 - `CORS_ORIGINS` -- Allowed frontend origins
 
-Optional: `PORT` (default 5000) and `NODE_ENV` (`production` makes Express serve `client/dist`; the Docker image sets it).
+Optional: `PORT` (default 5000), `NODE_ENV` (`production` makes Express serve `client/dist`; the Docker image sets it) and `TRUST_PROXY` (the number of reverse proxies in front of the app, off by default). Behind a proxy without it, all users share one rate-limit bucket; without a proxy, leave it unset, or clients can forge `X-Forwarded-For`.
 
 ## License
 

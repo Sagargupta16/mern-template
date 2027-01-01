@@ -53,7 +53,7 @@ const ForgetPassword = () => {
 		{
 			message: 'Check your email for OTP',
 			buttonTitle: 'Verify OTP',
-			inputType: 'number',
+			inputType: 'text',
 			inputPlaceholder: 'Enter OTP',
 			inputValue: otp
 		},
