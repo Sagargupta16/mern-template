@@ -70,14 +70,15 @@ export const getLogin = async (req, res) => {
       return res.status(400).json({ status: false, errors: ['Email and Password required'] });
     }
 
-    const user = await User.findOne({ email });
+    // Read with the hash, so a reset that saves during this login still outdates the token
+    const user = await User.findOne({ email }).select('+tokenVersion');
     if (!user) return res.status(401).json({ status: false, errors: ['User Not Found'] });
 
     const passwordMatch = await bcrypt.compare(password, user.password);
     if (!passwordMatch) return res.status(401).json({ status: false, errors: ['Incorrect Password'] });
 
     const token = jwt.sign(
-      { id: user._id, name: user.name, email: user.email },
+      { id: user._id, name: user.name, email: user.email, tokenVersion: user.tokenVersion ?? 0 },
       process.env.JWT_SECRET,
       { expiresIn: '7d' },
     );
@@ -175,9 +176,9 @@ export const postResetPassword = async (req, res) => {
     const otpAge = Date.now() - new Date(existing.createdAt).getTime();
     if (otpAge > 10 * 60 * 1000) return res.status(401).json({ status: false, errors: ['OTP expired'] });
 
-    user.password = await bcrypt.hash(newPassword, Number(process.env.JWT_SALT_ROUNDS));
-    user.passwordChangedAt = new Date();
-    await user.save();
+    const password = await bcrypt.hash(newPassword, Number(process.env.JWT_SALT_ROUNDS));
+    // Every password change must raise tokenVersion
+    await User.updateOne({ _id: user._id }, { $set: { password }, $inc: { tokenVersion: 1 } });
     await Otp.findByIdAndDelete(existing._id);
 
     logger.info(`Password reset for ${sanitizeLog(email)}`);

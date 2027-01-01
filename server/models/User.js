@@ -5,7 +5,8 @@ const userSchema = new mongoose.Schema(
     name: { type: String, required: true },
     email: { type: String, unique: true, required: true },
     password: { type: String, required: true },
-    passwordChangedAt: { type: Date, select: false },
+    // Goes into each login token; raising it signs those tokens out
+    tokenVersion: { type: Number, default: 0, select: false },
   },
   { timestamps: true },
 );

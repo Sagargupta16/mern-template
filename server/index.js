@@ -17,6 +17,11 @@ const corsOrigins = process.env.CORS_ORIGINS
   ? process.env.CORS_ORIGINS.split(',')
   : ['http://localhost:3000', 'http://localhost:5173'];
 
+// Number of reverse proxies in front of the app, so the rate limiter sees each client's address.
+// Off by default: without a proxy, clients could forge X-Forwarded-For.
+const trustProxy = Number(process.env.TRUST_PROXY);
+if (Number.isInteger(trustProxy) && trustProxy > 0) app.set('trust proxy', trustProxy);
+
 app.use(express.json());
 app.use(cors({ origin: corsOrigins }));
 app.disable('x-powered-by');

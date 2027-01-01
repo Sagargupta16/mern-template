@@ -156,7 +156,7 @@ See `server/.env.example` for all required variables:
 - `EMAIL_ID` / `EMAIL_PASSWORD` -- Email credentials for OTP
 - `CORS_ORIGINS` -- Allowed frontend origins
 
-Optional: `PORT` (default 5000) and `NODE_ENV` (`production` makes Express serve `client/dist`; the Docker image sets it).
+Optional: `PORT` (default 5000), `NODE_ENV` (`production` makes Express serve `client/dist`; the Docker image sets it) and `TRUST_PROXY` (the number of reverse proxies in front of the app, off by default). Behind a proxy without it, all users share one rate-limit bucket; without a proxy, leave it unset, or clients can forge `X-Forwarded-For`.
 
 ## License
 
