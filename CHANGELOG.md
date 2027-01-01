@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.2] - 2027-01-01
+
+- Limit each OTP to 5 wrong tries across `/auth/verify-otp` and `/auth/reset-password`; after that a new OTP is needed
+- A password reset now rejects the login tokens issued before it
+- CI: pin actions to full commit SHAs
+- Replace the leftover Create React App text in `client/README.md` with the Vite client's scripts
+
 ## [2.1.1] - 2026-10-24
 
 - Client: bump `follow-redirects` to 1.16.1 (GHSA-8r9p-f939-6h3c, GHSA-q3jh-wrc6-jgq8) and dev-only `zod` to 4.6.7 (GHSA-mrhx-c7xc-m3w5)

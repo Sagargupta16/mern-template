@@ -11,6 +11,21 @@ import logger, { sanitizeLog } from '../utils/logger.js';
 // (e.g. { email: { $gt: "" } } which would otherwise bypass findOne)
 const toSafeString = (value) => (value === undefined || value === null ? '' : String(value));
 
+const MAX_OTP_ATTEMPTS = 5;
+
+// Each check claims an attempt before comparing, so parallel guesses cannot pass the limit.
+// A correct code gives its attempt back.
+const checkOtp = async (email, otp) => {
+  const record = await Otp.findOneAndUpdate({ email, attempts: { $not: { $gte: MAX_OTP_ATTEMPTS } } }, { $inc: { attempts: 1 } });
+  if (!record) {
+    const exhausted = await Otp.findOne({ email });
+    return { error: exhausted ? 'Too many incorrect attempts, request a new OTP' : 'OTP not generated' };
+  }
+  if (record.otp !== otp) return { error: 'Incorrect OTP' };
+  await Otp.updateOne({ _id: record._id }, { $inc: { attempts: -1 } });
+  return { record };
+};
+
 export const postSignup = async (req, res) => {
   try {
     const name = toSafeString(req.body.name).trim();
@@ -117,9 +132,8 @@ export const postVerifyOTP = async (req, res) => {
     const user = await User.findOne({ email });
     if (!user) return res.status(401).json({ status: false, errors: ['User Not Found'] });
 
-    const existingOtp = await Otp.findOne({ email });
-    if (!existingOtp) return res.status(401).json({ status: false, errors: ['OTP not generated'] });
-    if (existingOtp.otp !== otp) return res.status(401).json({ status: false, errors: ['Incorrect OTP'] });
+    const { record: existingOtp, error: otpError } = await checkOtp(email, otp);
+    if (otpError) return res.status(401).json({ status: false, errors: [otpError] });
 
     // Check OTP expiry (10 minutes)
     const otpAge = Date.now() - new Date(existingOtp.createdAt).getTime();
@@ -143,9 +157,8 @@ export const postResetPassword = async (req, res) => {
     const user = await User.findOne({ email });
     if (!user) return res.status(401).json({ status: false, errors: ['User Not Found'] });
 
-    const existing = await Otp.findOne({ email });
-    if (!existing) return res.status(401).json({ status: false, errors: ['OTP not generated'] });
-    if (existing.otp !== otp) return res.status(401).json({ status: false, errors: ['Incorrect OTP'] });
+    const { record: existing, error: otpError } = await checkOtp(email, otp);
+    if (otpError) return res.status(401).json({ status: false, errors: [otpError] });
 
     if (newPassword.length < 6 || !/[a-z]/.test(newPassword) || !/[A-Z]/.test(newPassword) || !/\d/.test(newPassword)) {
       return res.status(401).json({
@@ -158,6 +171,7 @@ export const postResetPassword = async (req, res) => {
     if (otpAge > 10 * 60 * 1000) return res.status(401).json({ status: false, errors: ['OTP expired'] });
 
     user.password = await bcrypt.hash(newPassword, Number(process.env.JWT_SALT_ROUNDS));
+    user.passwordChangedAt = new Date();
     await user.save();
     await Otp.findByIdAndDelete(existing._id);
 
