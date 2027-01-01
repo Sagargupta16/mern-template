@@ -12,6 +12,11 @@ import logger, { sanitizeLog } from '../utils/logger.js';
 const toSafeString = (value) => (value === undefined || value === null ? '' : String(value));
 
 const MAX_OTP_ATTEMPTS = 5;
+const OTP_LENGTH = 8;
+// No 0/O or 1/I/L, which are easy to misread
+const OTP_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+
+const generateOtp = () => Array.from({ length: OTP_LENGTH }, () => OTP_ALPHABET[crypto.randomInt(OTP_ALPHABET.length)]).join('');
 
 // Each check claims an attempt before comparing, so parallel guesses cannot pass the limit.
 // A correct code gives its attempt back.
@@ -21,7 +26,7 @@ const checkOtp = async (email, otp) => {
     const exhausted = await Otp.findOne({ email });
     return { error: exhausted ? 'Too many incorrect attempts, request a new OTP' : 'OTP not generated' };
   }
-  if (record.otp !== otp) return { error: 'Incorrect OTP' };
+  if (record.otp !== otp.trim().toUpperCase()) return { error: 'Incorrect OTP' };
   await Otp.updateOne({ _id: record._id }, { $inc: { attempts: -1 } });
   return { record };
 };
@@ -96,7 +101,7 @@ export const postVerifyEmail = async (req, res) => {
     // Remove any existing OTP for this email
     await Otp.deleteMany({ email });
 
-    const otp = String(crypto.randomInt(100000, 999999));
+    const otp = generateOtp();
     await new Otp({ email, otp }).save();
     logger.info(`OTP generated for ${sanitizeLog(email)}`);
 

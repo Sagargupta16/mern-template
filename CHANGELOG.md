@@ -3,6 +3,7 @@
 ## [2.1.2] - 2027-01-01
 
 - Limit each OTP to 5 wrong tries across `/auth/verify-otp` and `/auth/reset-password`; after that a new OTP is needed
+- The OTP is now 8 letters and digits (no 0, O, 1, I or L) instead of 6 digits, so asking for new codes does not make guessing practical; case and surrounding spaces are ignored
 - A password reset now rejects the login tokens issued before it
 - CI: pin actions to full commit SHAs
 - Replace the leftover Create React App text in `client/README.md` with the Vite client's scripts

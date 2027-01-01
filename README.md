@@ -15,7 +15,7 @@ A full-stack web application template using the MERN stack with JWT authenticati
 ## Features
 
 - JWT authentication with 7-day token expiry; a password reset rejects older tokens
-- OTP-based email verification and password reset (each code lasts 10 minutes and allows 5 wrong tries)
+- OTP-based email verification and password reset (each code is 8 letters and digits in either case, lasts 10 minutes and allows 5 wrong tries)
 - Rate limiting on every endpoint that touches the database (100 requests per IP per 5 minutes)
 - MVC architecture (models, controllers, routes)
 - Protected routes on both frontend and backend
